@@ -1,4 +1,4 @@
-const APP_VERSION = "v0.9";
+const APP_VERSION = "v0.10";
 const STORAGE_KEY = "joiaspro_v1";
 const CLIENT_KEY = "joiaspro_client_id";
 // A consulta curta mantém os aparelhos próximos sem bloquear a tela. A fila
@@ -540,6 +540,11 @@ function entrarAdmin() {
   registrarAuditoria("Login", `Perfil ${perfil.nome} acessou o aplicativo.`);
   salvarBanco({ sincronizar: false });
   renderTudo();
+  // Cada perfil precisa receber o catálogo completo ao entrar. A revisão da
+  // nuvem pode coincidir com a local mesmo quando o aparelho ainda não tem
+  // uma joia (por exemplo, após limpar o cache ou trocar de celular), por
+  // isso esta mesclagem é forçada e silenciosa.
+  if(db.configs.url) setTimeout(() => puxarCatalogoAposLogin(), 120);
   if(perfil.forcarTrocaSenha) abrirTrocaSenhaPerfil(true);
 }
 
@@ -2695,6 +2700,30 @@ function temMudancaLocalPendente() {
   return Object.values(db._deleted || {}).some(grupo => Object.values(grupo || {}).some(t => t && t._clientDirty));
 }
 
+function catalogoNuvemTemAtualizacoes(local = {}, nuvem = {}) {
+  const locais = new Map((local.joias || []).map(j => [String(j.id || j.referencia || ""), j]));
+  return (nuvem.joias || []).some(nova => {
+    const chave = String(nova.id || nova.referencia || "");
+    if(!chave) return false;
+    const antiga = locais.get(chave);
+    if(!antiga) return true;
+    // Compara os campos que formam o catálogo, inclusive quantidade e foto.
+    // Assim uma alteração aparece mesmo se dois registros receberam o mesmo
+    // milissegundo no relógio do servidor.
+    return ["referencia","categoria","descricao","pesoOuro","precoVenda","quantidadeEstoque","quantidadeInicial","status","foto","updatedAt","_serverUpdatedAt"]
+      .some(campo => String(antiga[campo] ?? "") !== String(nova[campo] ?? ""));
+  });
+}
+
+function puxarCatalogoAposLogin() {
+  if(!db.configs.url) return;
+  if(isSyncingFundo) {
+    setTimeout(() => puxarCatalogoAposLogin(), 800);
+    return;
+  }
+  void puxarDadosNuvem(true, true);
+}
+
 function tombstoneTempo(valor) { return valor && typeof valor === "object" ? Number(valor.deletedAt || valor._clientChangedAt || 0) : Number(valor || 0); }
 function objetoMaisNovo(a,b) {
   if(!a) return b || {};
@@ -2839,7 +2868,7 @@ async function sincronizarFundo(forcado = false, apenasEmpurrar = false, avisar 
 }
 function enviarDadosNuvemAgora() { return sincronizarFundo(true, false, true); }
 
-async function puxarDadosNuvem(silencioso = true) {
+async function puxarDadosNuvem(silencioso = true, forcarMesclagem = false) {
   if(!db.configs.url || isSyncingFundo) return false;
   isSyncingFundo = true;
   if(qs("syncIndicador")) qs("syncIndicador").style.opacity = "1";
@@ -2856,7 +2885,8 @@ async function puxarDadosNuvem(silencioso = true) {
     const revisaoNuvem = Number(nuvem.configs.syncRevision || nuvem._serverRevision || 0);
     const revisaoLocal = Number(localAntes.configs.syncRevision || 0);
     const houveMudancaLocal = versaoLocalAntes !== localMutationVersion || temMudancaLocalPendente() || syncPendente;
-    if(revisaoNuvem <= revisaoLocal && !houveMudancaLocal) {
+    const catalogoTemAtualizacoes = catalogoNuvemTemAtualizacoes(localAntes, nuvem);
+    if(revisaoNuvem <= revisaoLocal && !houveMudancaLocal && !catalogoTemAtualizacoes && !forcarMesclagem) {
       if(!silencioso) alert("Você já está com a versão mais recente.");
       return true;
     }
