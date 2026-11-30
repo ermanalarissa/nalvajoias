@@ -1,9 +1,9 @@
-const CACHE_NAME = 'joiaspro-v0.10';
+const CACHE_NAME = 'joiaspro-v0.11';
 const APP_SHELL = [
   './',
   './index.html',
-  './style.css?v=0.10',
-  './app.js?v=0.10',
+  './style.css?v=0.11',
+  './app.js?v=0.11',
   './manifest.json',
   './icons/apple-touch-icon.png',
   './icons/icon-192.png',
@@ -19,9 +19,18 @@ const APP_SHELL = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME)
-      .then((cache) => cache.addAll(APP_SHELL))
-      .then(() => self.skipWaiting())
+    (async () => {
+      const cache = await caches.open(CACHE_NAME);
+      // Um asset opcional indisponível não pode cancelar a instalação inteira
+      // do Service Worker em celulares Android com rede instável.
+      await Promise.all(APP_SHELL.map(async (url) => {
+        try {
+          const response = await fetch(new Request(url, { cache: 'reload' }));
+          if(response && response.ok) await cache.put(url, response);
+        } catch(e) {}
+      }));
+      await self.skipWaiting();
+    })()
   );
 });
 
@@ -39,7 +48,7 @@ self.addEventListener('fetch', (event) => {
     fetch(event.request, { cache: 'no-store' })
       .then((response) => {
         const copy = response.clone();
-        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy)).catch(() => {});
         return response;
       })
       .catch(() => caches.match(event.request).then((cached) => cached || caches.match('./index.html')))

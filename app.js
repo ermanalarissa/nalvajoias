@@ -1,4 +1,4 @@
-const APP_VERSION = "v0.10";
+const APP_VERSION = "v0.11";
 const STORAGE_KEY = "joiaspro_v1";
 const CLIENT_KEY = "joiaspro_client_id";
 // A consulta curta mantém os aparelhos próximos sem bloquear a tela. A fila
@@ -2931,11 +2931,43 @@ function sincronizacaoAutomatica() { if(!db.configs.url || isSyncingFundo) retur
 function registrarServiceWorker() { if("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").catch(() => {}); }
 async function forcarAtualizacao() {
   if(!confirm("Deseja limpar o cache e forçar atualização do aplicativo?")) return;
+  const botao = document.querySelector(".splash-refresh");
+  if(botao) { botao.disabled = true; botao.innerText = "Atualizando..."; }
+
+  // URL() preserva a pasta do GitHub Pages e funciona também no modo PWA do
+  // Chrome para Android. O caminho antigo, baseado apenas em pathname, podia
+  // descartar a base da aplicação em alguns atalhos instalados.
+  let destino = "";
   try {
-    if("serviceWorker" in navigator) { const regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map(r => r.unregister())); }
-    if(window.caches) { const keys = await caches.keys(); await Promise.all(keys.map(k => caches.delete(k))); }
+    const url = new URL(window.location.href);
+    url.searchParams.set("nocache", String(Date.now()));
+    destino = url.toString();
+  } catch(e) {
+    destino = `${window.location.href.split("#")[0]}${window.location.href.includes("?") ? "&" : "?"}nocache=${Date.now()}`;
+  }
+
+  // Cada operação é independente: algumas versões do Android não expõem
+  // getRegistrations() ou bloqueiam a Cache API no modo standalone. Nenhuma
+  // dessas limitações deve impedir o recarregamento com a nova versão.
+  try {
+    if(navigator.serviceWorker && typeof navigator.serviceWorker.getRegistrations === "function") {
+      const registros = await navigator.serviceWorker.getRegistrations().catch(() => []);
+      await Promise.all(registros.map(async registro => {
+        try { if(typeof registro.update === "function") await registro.update(); } catch(e) {}
+        try { await registro.unregister(); } catch(e) {}
+      }));
+    }
   } catch(e) {}
-  window.location.replace(window.location.pathname + "?nocache=" + Date.now());
+  try {
+    const cacheApi = window.caches;
+    if(cacheApi && typeof cacheApi.keys === "function") {
+      const chaves = await cacheApi.keys().catch(() => []);
+      await Promise.all(chaves.map(chave => cacheApi.delete(chave).catch(() => false)));
+    }
+  } catch(e) {}
+
+  try { window.location.replace(destino); }
+  catch(e) { window.location.href = destino; }
 }
 
 function configurarTeclas() {
