@@ -1,4 +1,4 @@
-const APP_VERSION = "v0.13";
+const APP_VERSION = "v0.14";
 const STORAGE_KEY = "joiaspro_v1";
 const CLIENT_KEY = "joiaspro_client_id";
 // A consulta curta mantém os aparelhos próximos sem bloquear a tela. A fila
@@ -163,6 +163,7 @@ function getStatusPedidoLabel(valor) {
   return mapa[valor] || valor || "Pronto para envio";
 }
 function ehVendedora(perfil = adminLogado) { return !!perfil && (perfil.tipo === "vendedora" || perfil.isAdmin === false); }
+function ehBruna(perfil = adminLogado) { return !!perfil && normalizarTextoId(perfil.nome) === "bruna"; }
 function ehAdministrador(perfil = adminLogado) { return !!perfil && !ehVendedora(perfil); }
 function exigirAdministrador() {
   if(ehAdministrador()) return true;
@@ -190,10 +191,16 @@ function getVendedorAtual() {
 function preencherSelectVendedores(valor = "") {
   const select = qs("vendaVendedora");
   if(!select) return;
-  const vendedores = getVendedoresParaFiltro();
-  select.innerHTML = '<option value="">Venda da loja/administrador</option>' + vendedores.map(p => `<option value="${escapeHTML(p.id)}">${escapeHTML(p.nome)}</option>`).join("");
-  select.value = valor || "";
-  select.closest(".form-group")?.style.setProperty("display", ehAdministrador() ? "" : "none");
+  const podeEscolherOutraVendedora = ehAdministrador() || ehBruna();
+  let vendedores = getVendedoresParaFiltro();
+  if(ehBruna()) vendedores = vendedores.filter(p => ["bruna", "caline"].includes(normalizarTextoId(p.nome)));
+  const opcaoLoja = ehAdministrador() ? '<option value="">Venda da loja/administrador</option>' : "";
+  select.innerHTML = opcaoLoja + vendedores.map(p => `<option value="${escapeHTML(p.id)}">${escapeHTML(p.nome)}</option>`).join("");
+  const vendedorAtual = getVendedorAtual();
+  select.value = valor || (ehBruna() ? (vendedorAtual?.id || "") : "");
+  select.closest(".form-group")?.style.setProperty("display", podeEscolherOutraVendedora ? "" : "none");
+  const label = select.closest(".form-group")?.querySelector("label");
+  if(label) label.innerText = ehBruna() ? "Vendedora responsável (Bruna ou Caline)" : "Vendedora responsável";
 }
 function montarEnderecoCliente(c = {}) {
   const rua = [c.rua, c.numero].filter(Boolean).join(", ");
@@ -1529,8 +1536,13 @@ function salvarVenda() {
   if(qtdSolicitada > qtdAtual && !enviarFabricacao) return alert(`Estoque insuficiente. Disponível: ${qtdAtual}. Escolha o destino automático ou fabricação.`);
   const statusPedido = enviarFabricacao ? "aguardando_fabricacao" : (statusSelecionado === "automatico" ? "pronto_para_envio" : statusSelecionado);
   const quantidadeBaixada = Math.min(qtdSolicitada, qtdAtual);
-  const vendedorSelecionado = ehVendedora() ? getVendedorAtual() : getPerfisAdminDisponiveis().find(p => p.id === qs("vendaVendedora")?.value && ehVendedora(p));
-  const vendedor = vendedorSelecionado || (ehVendedora() ? getVendedorAtual() : null);
+  const vendedorEscolhidoId = qs("vendaVendedora")?.value || "";
+  const vendedoresDisponiveis = getVendedoresParaFiltro();
+  const vendedorEscolhido = vendedoresDisponiveis.find(p => String(p.id) === String(vendedorEscolhidoId));
+  const vendedorPermitido = vendedorEscolhido && (!ehBruna() || ["bruna", "caline"].includes(normalizarTextoId(vendedorEscolhido.nome)));
+  const vendedor = ehAdministrador()
+    ? (vendedorPermitido ? vendedorEscolhido : null)
+    : (ehBruna() ? (vendedorPermitido ? vendedorEscolhido : getVendedorAtual()) : getVendedorAtual());
   const subtotal = Math.max(0, parseMoeda(qs("vendaValor").value));
   const valorFrete = Math.max(0, parseMoeda(qs("vendaFrete")?.value || ""));
   const modalidadeEnvio = qs("vendaModalidadeEnvio")?.value || "pac";
