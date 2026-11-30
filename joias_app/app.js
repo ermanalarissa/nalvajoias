@@ -1,4 +1,4 @@
-const APP_VERSION = "v0.12";
+const APP_VERSION = "v0.13";
 const STORAGE_KEY = "joiaspro_v1";
 const CLIENT_KEY = "joiaspro_client_id";
 // A consulta curta mantém os aparelhos próximos sem bloquear a tela. A fila
@@ -219,7 +219,7 @@ function criarBancoBase() {
     administradores: [],
     auditoria: [],
     configGerais: { temaId: "ouro_classico", corTema: "#9B6A2F", corSubHeader: "#fff8ef", taxaMaquinetaPadrao: 0 },
-    configs: { url: "", dadosBaixados: false, somenteLocal: false, ultimaMudancaLocal: 0, ultimaSincronizacao: 0, serverNow: 0, syncRevision: 0, senhaAdmin: "1999", clientId: getClientIdLocal(), migracoes: { brunaCriada: false } },
+    configs: { url: "", dadosBaixados: false, somenteLocal: false, ultimaMudancaLocal: 0, ultimaSincronizacao: 0, serverNow: 0, syncRevision: 0, senhaAdmin: "1999", clientId: getClientIdLocal(), migracoes: { brunaCriada: false, brunaAcessoV2: false } },
     _deleted: { joias: {}, clientes: {}, vendas: {}, leads: {}, listaEspera: {}, anotacoes: {}, categorias: {}, administradores: {} }
   };
 }
@@ -395,6 +395,16 @@ function normalizarBanco(dados, base = criarBancoBase()) {
       dados.administradores.push({ id: "colab_bruna", nome: "Bruna", senha: "1234", tipo: "vendedora", isAdmin: false, forcarTrocaSenha: true, createdAt: agora, updatedAt: agora, _clientDirty: true, _clientChangedAt: agora, _clientId: getClientIdLocal(), _clientUser: "Sistema" });
     }
     dados.configs.migracoes.brunaCriada = true;
+  }
+  // Repara bancos antigos que já tinham a migração marcada como concluída,
+  // mas não chegaram a persistir o perfil da Bruna.
+  if(!dados.configs.migracoes.brunaAcessoV2) {
+    const temBruna = dados.administradores.some(a => normalizarTextoId(a.nome) === "bruna");
+    if(!temBruna) {
+      const agora = agoraServidor();
+      dados.administradores.push({ id: "colab_bruna", nome: "Bruna", senha: "1234", tipo: "vendedora", isAdmin: false, forcarTrocaSenha: true, createdAt: agora, updatedAt: agora, _clientDirty: true, _clientChangedAt: agora, _clientId: getClientIdLocal(), _clientUser: "Sistema" });
+    }
+    dados.configs.migracoes.brunaAcessoV2 = true;
   }
   const temAdministrador = dados.administradores.some(a => a && a.nome && a.senha && a.tipo !== "vendedora" && a.isAdmin !== false);
   if(!temAdministrador) {

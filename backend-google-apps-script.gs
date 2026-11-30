@@ -12,7 +12,7 @@
 
 const PROPERTY_KEY = 'JOIASPRO_DB_JSON';
 const LOCK_TIMEOUT_MS = 25000;
-const BACKEND_VERSION = 'v0.12';
+const BACKEND_VERSION = 'v0.13';
 
 function numeroFlexivel(valor) {
   if (typeof valor === 'number') return isFinite(valor) ? valor : 0;
@@ -113,7 +113,7 @@ function criarBancoBase() {
     administradores: [],
     auditoria: [],
     configGerais: { corTema: '#9B6A2F', corSubHeader: '#fff8ef', taxaMaquinetaPadrao: 0 },
-    configs: { url: '', dadosBaixados: false, somenteLocal: false, ultimaMudancaLocal: 0, ultimaSincronizacao: 0, serverNow: 0, syncRevision: 0, senhaAdmin: '1999', clientId: '', migracoes: { brunaCriada: false } },
+    configs: { url: '', dadosBaixados: false, somenteLocal: false, ultimaMudancaLocal: 0, ultimaSincronizacao: 0, serverNow: 0, syncRevision: 0, senhaAdmin: '1999', clientId: '', migracoes: { brunaCriada: false, brunaAcessoV2: false } },
     _deleted: { joias: {}, clientes: {}, vendas: {}, leads: {}, listaEspera: {}, anotacoes: {}, categorias: {}, administradores: {} }
   };
 }
@@ -243,11 +243,18 @@ function normalizarBanco(dados) {
     a.tipo = a.tipo || (a.isAdmin === false ? 'vendedora' : 'admin');
     a.isAdmin = a.tipo !== 'vendedora';
   });
-  dados.configs.migracoes = Object.assign({ brunaCriada: false }, dados.configs.migracoes || {});
+  dados.configs.migracoes = Object.assign({ brunaCriada: false, brunaAcessoV2: false }, dados.configs.migracoes || {});
   if (!dados.configs.migracoes.brunaCriada) {
     var temBruna = dados.administradores.some(function(a) { return String(a.nome || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '') === 'bruna'; });
     if (!temBruna) dados.administradores.push({ id: 'colab_bruna', nome: 'Bruna', senha: '1234', tipo: 'vendedora', isAdmin: false, forcarTrocaSenha: true, createdAt: Date.now(), updatedAt: 0 });
     dados.configs.migracoes.brunaCriada = true;
+  }
+  // Repara uma implantação anterior que marcou a migração, mas não gravou o
+  // perfil. A senha temporária deve ser trocada no primeiro acesso.
+  if (!dados.configs.migracoes.brunaAcessoV2) {
+    var temBrunaV2 = dados.administradores.some(function(a) { return String(a.nome || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '') === 'bruna'; });
+    if (!temBrunaV2) dados.administradores.push({ id: 'colab_bruna', nome: 'Bruna', senha: '1234', tipo: 'vendedora', isAdmin: false, forcarTrocaSenha: true, createdAt: Date.now(), updatedAt: 0 });
+    dados.configs.migracoes.brunaAcessoV2 = true;
   }
   var temAdministrador = dados.administradores.some(function(a) {
     return a && a.nome && a.senha && a.tipo !== 'vendedora' && a.isAdmin !== false;
