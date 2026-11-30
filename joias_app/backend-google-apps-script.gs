@@ -12,6 +12,7 @@
 
 const PROPERTY_KEY = 'JOIASPRO_DB_JSON';
 const LOCK_TIMEOUT_MS = 25000;
+const BACKEND_VERSION = 'v0.12';
 
 function numeroFlexivel(valor) {
   if (typeof valor === 'number') return isFinite(valor) ? valor : 0;
@@ -28,6 +29,7 @@ function doGet(e) {
   // Mantido no envelope do próprio banco para não quebrar versões antigas do app.
   dados._serverNow = serverNow;
   dados._serverRevision = Number(dados.configs.syncRevision || 0);
+  dados._backendVersion = BACKEND_VERSION;
   return jsonResponse(dados);
 }
 
@@ -72,7 +74,7 @@ function doPost(e) {
     PropertiesService.getScriptProperties().setProperty(PROPERTY_KEY, JSON.stringify(finalDb));
     finalDb._serverNow = serverNow;
     finalDb._serverRevision = novaRevision;
-    return jsonResponse({ ok: true, revision: novaRevision, serverNow: serverNow, dados: finalDb });
+    return jsonResponse({ ok: true, revision: novaRevision, serverNow: serverNow, backendVersion: BACKEND_VERSION, dados: finalDb });
   } catch (err) {
     return jsonResponse({ ok: false, erro: String(err) });
   } finally {
@@ -337,7 +339,9 @@ function mesclarJoiasNoServidor(atual, recebido) {
       return;
     }
     const atualJoia = mapa[id];
-    const proxima = Object.assign({}, item);
+    // Começamos pelo registro atual para que uma versão antiga do app ou um
+    // envio sem foto não apague campos que já estão salvos na nuvem.
+    const proxima = Object.assign({}, atualJoia, item);
     const delta = Number(item._inventoryDelta || 0);
     if (Number.isFinite(delta) && delta !== 0) {
       const quantidadeAtual = Math.max(0, Math.floor(Number(atualJoia.quantidadeEstoque || 0)));

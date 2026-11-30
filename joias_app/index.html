@@ -13,7 +13,7 @@
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="style.css?v=0.11">
+  <link rel="stylesheet" href="style.css?v=0.12">
   <title>JoiasPro</title>
 </head>
 <body>
@@ -21,7 +21,7 @@
     <div class="splash-logo" id="splashLogoFallback" style="display:none">◆</div>
     <img id="splashLogoObj" src="assets/nalva-logo.png" alt="Logo" style="display:block; max-height:160px; max-width:210px; object-fit:contain; border-radius:50%;">
     <div class="splash-name" id="splashNome">JoiasPro</div>
-    <div class="splash-version" id="splashVersao">v0.11</div>
+    <div class="splash-version" id="splashVersao">v0.12</div>
     <button class="splash-refresh" onclick="forcarAtualizacao()">🔄 Forçar atualização</button>
   </div>
 
@@ -119,6 +119,7 @@
       <button class="menu-btn" onclick="abrirPedidosClientes(); fecharModal('modalPainelUnificado')">🧾 Pedidos dos clientes</button>
       <button class="menu-btn" onclick="abrirAcompanhamento(); fecharModal('modalPainelUnificado')">📌 Acompanhamento e agenda</button>
       <button class="menu-btn" id="btnMenuLeads" onclick="abrirLeads(); fecharModal('modalPainelUnificado')">📇 Controle de leads</button>
+      <button class="menu-btn" id="btnMenuAtualizarEstoque" onclick="puxarDadosNuvemAgora(); fecharModal('modalPainelUnificado')">🔄 Atualizar estoque</button>
       <button class="menu-btn somente-admin" id="btnDadosLoja" onclick="abrirDadosLoja(); fecharModal('modalPainelUnificado')">🏬 Dados da loja</button>
       <button class="menu-btn somente-admin" id="btnTemaVisual" onclick="abrirTemaVisual(); fecharModal('modalPainelUnificado')">🎨 Tema visual</button>
       <button class="menu-btn somente-admin" id="btnAuditoria" onclick="abrirAuditoria(); fecharModal('modalPainelUnificado')">📋 Auditoria</button>
@@ -571,6 +572,6 @@
     <div class="photo-lightbox" onclick="fecharModal('modalFoto')"><img id="fotoGrande" alt="Foto da joia"></div>
   </div>
 
-  <script src="app.js?v=0.11" defer></script>
+  <script src="app.js?v=0.12" defer></script>
 </body>
 </html>

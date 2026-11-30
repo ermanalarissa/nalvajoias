@@ -1,4 +1,4 @@
-const APP_VERSION = "v0.11";
+const APP_VERSION = "v0.12";
 const STORAGE_KEY = "joiaspro_v1";
 const CLIENT_KEY = "joiaspro_client_id";
 // A consulta curta mantém os aparelhos próximos sem bloquear a tela. A fila
@@ -2778,6 +2778,7 @@ function aplicarBancoAtualizado(novoBanco, opcoes = {}) {
   db = normalizarBanco(novoBanco);
   if(urlSalva) db.configs.url = urlSalva;
   db.configs.somenteLocal = !db.configs.url;
+  db.configs.dadosBaixados = true;
   db.configs.ultimaSincronizacao = Number(novoBanco._serverNow || novoBanco.configs?.serverNow || novoBanco.configs?.ultimaSincronizacao || agoraServidor());
   localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
   if(opcoes.render !== false) {
@@ -2810,6 +2811,7 @@ async function salvarURLComValor(inputUrl, origem = "inicial") {
       dadosNuvem = mesclarBancosPorData(db, dadosNuvem);
       dadosNuvem.configs.url = inputUrl;
       dadosNuvem.configs.somenteLocal = false;
+      dadosNuvem.configs.dadosBaixados = true;
       db = normalizarBanco(dadosNuvem);
       salvarBanco({ sincronizar: false, marcarLocal: false });
       await sincronizarFundo(true, false);
@@ -2849,6 +2851,7 @@ async function sincronizarFundo(forcado = false, apenasEmpurrar = false, avisar 
       aplicarBancoAtualizado(posRequest, { render: true });
     } else {
       db.configs.syncRevision = retorno.revision || db.configs.syncRevision || 0;
+      db.configs.dadosBaixados = true;
       db.configs.ultimaSincronizacao = Number(retorno.serverNow || agoraServidor());
       localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
     }
@@ -2887,6 +2890,8 @@ async function puxarDadosNuvem(silencioso = true, forcarMesclagem = false) {
     const houveMudancaLocal = versaoLocalAntes !== localMutationVersion || temMudancaLocalPendente() || syncPendente;
     const catalogoTemAtualizacoes = catalogoNuvemTemAtualizacoes(localAntes, nuvem);
     if(revisaoNuvem <= revisaoLocal && !houveMudancaLocal && !catalogoTemAtualizacoes && !forcarMesclagem) {
+      db.configs.dadosBaixados = true;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
       if(!silencioso) alert("Você já está com a versão mais recente.");
       return true;
     }
@@ -2911,7 +2916,7 @@ async function puxarDadosNuvem(silencioso = true, forcarMesclagem = false) {
     if(qs("syncIndicador")) qs("syncIndicador").style.opacity = "0";
   }
 }
-function puxarDadosNuvemAgora() { return puxarDadosNuvem(false); }
+function puxarDadosNuvemAgora() { return puxarDadosNuvem(false, true); }
 function renderSyncInfoSafe() { if(qs("syncInfo")) renderSyncInfo(); }
 
 function inicializarSincronizacaoAutomatica() {
@@ -2926,7 +2931,15 @@ function inicializarSincronizacaoAutomatica() {
     document.addEventListener("visibilitychange", () => { if(document.visibilityState === "visible") sincronizacaoAutomatica(); });
   }
 }
-function sincronizacaoAutomatica() { if(!db.configs.url || isSyncingFundo) return; if(syncPendente || temMudancaLocalPendente()) sincronizarFundo(false, true); else puxarDadosNuvem(true); }
+function sincronizacaoAutomatica() {
+  if(!db.configs.url || isSyncingFundo) return;
+  // Em um aparelho novo, primeiro baixamos o estoque completo. Isso evita que
+  // a migração do perfil ou uma alteração local inicial envie um snapshot
+  // vazio e substitua o catálogo antes do primeiro pull.
+  if(db.configs.dadosBaixados !== true) { void puxarDadosNuvem(true, true); return; }
+  if(syncPendente || temMudancaLocalPendente()) sincronizarFundo(false, true);
+  else puxarDadosNuvem(true);
+}
 
 function registrarServiceWorker() { if("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").catch(() => {}); }
 async function forcarAtualizacao() {
