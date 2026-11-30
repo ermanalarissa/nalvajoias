@@ -59,7 +59,7 @@ function doPost(e) {
     // está realmente vazio. Um aparelho recém-conectado não pode apagar usuários,
     // peças ou vendas que outro aparelho já tenha enviado.
     const administradoresReais = (atual.administradores || []).filter(function(a) { return a && (a.id !== 'admin_padrao' || a._serverUpdatedAt || a._clientDirty); });
-    const servidorVazio = !(atual.joias || []).length && !(atual.clientes || []).length && !(atual.vendas || []).length && !administradoresReais.length && !Number(atual.configs.ultimaSincronizacao || 0);
+    const servidorVazio = !(atual.joias || []).length && !(atual.clientes || []).length && !(atual.vendas || []).length && !(atual.leads || []).length && !(atual.listaEspera || []).length && !(atual.anotacoes || []).length && !administradoresReais.length && !Number(atual.configs.ultimaSincronizacao || 0);
     let finalDb = (servidorVazio && atualRevision === 0 && baseRevision === 0) ? recebido : mesclarBancosNoServidor(atual, recebido);
     finalDb = normalizarBanco(finalDb);
 
@@ -105,13 +105,14 @@ function criarBancoBase() {
     joias: [],
     clientes: [],
     vendas: [],
+    leads: [],
     listaEspera: [],
     anotacoes: [],
     administradores: [],
     auditoria: [],
     configGerais: { corTema: '#9B6A2F', corSubHeader: '#fff8ef', taxaMaquinetaPadrao: 0 },
-    configs: { url: '', dadosBaixados: false, somenteLocal: false, ultimaMudancaLocal: 0, ultimaSincronizacao: 0, serverNow: 0, syncRevision: 0, senhaAdmin: '1999', clientId: '' },
-    _deleted: { joias: {}, clientes: {}, vendas: {}, listaEspera: {}, anotacoes: {}, categorias: {}, administradores: {} }
+    configs: { url: '', dadosBaixados: false, somenteLocal: false, ultimaMudancaLocal: 0, ultimaSincronizacao: 0, serverNow: 0, syncRevision: 0, senhaAdmin: '1999', clientId: '', migracoes: { brunaCriada: false } },
+    _deleted: { joias: {}, clientes: {}, vendas: {}, leads: {}, listaEspera: {}, anotacoes: {}, categorias: {}, administradores: {} }
   };
 }
 
@@ -137,6 +138,7 @@ function normalizarBanco(dados) {
   dados.joias = Array.isArray(dados.joias) ? dados.joias : [];
   dados.clientes = Array.isArray(dados.clientes) ? dados.clientes : [];
   dados.vendas = Array.isArray(dados.vendas) ? dados.vendas : [];
+  dados.leads = Array.isArray(dados.leads) ? dados.leads : [];
   dados.listaEspera = Array.isArray(dados.listaEspera) ? dados.listaEspera : [];
   dados.anotacoes = Array.isArray(dados.anotacoes) ? dados.anotacoes : [];
   dados.administradores = Array.isArray(dados.administradores) ? dados.administradores : [];
@@ -145,7 +147,7 @@ function normalizarBanco(dados) {
   dados.configGerais.taxaMaquinetaPadrao = Math.max(0, numeroFlexivel(dados.configGerais.taxaMaquinetaPadrao));
   dados.configs = Object.assign({}, base.configs, dados.configs || {});
   dados._deleted = Object.assign({}, base._deleted, dados._deleted || {});
-  ['joias','clientes','vendas','listaEspera','anotacoes','categorias','administradores'].forEach(function(k) {
+  ['joias','clientes','vendas','leads','listaEspera','anotacoes','categorias','administradores'].forEach(function(k) {
     dados._deleted[k] = dados._deleted[k] || {};
   });
 
@@ -180,6 +182,21 @@ function normalizarBanco(dados) {
     v.lucroLiquido = isFinite(Number(v.lucroLiquido)) ? Number(v.lucroLiquido) : (Number(v.valorVenda || 0) - v.custoTotal - v.taxaMaquinetaValor);
     var totalInformado = Number(v.valorTotalPedido);
     v.valorTotalPedido = Number.isFinite(totalInformado) && Object.prototype.hasOwnProperty.call(v, 'valorTotalPedido') ? Math.max(0, totalInformado) : Math.max(0, v.valorVenda + v.valorFrete);
+  });
+  dados.leads.forEach(function(lead, idx) {
+    if (!lead.id) lead.id = 'lead_' + idx;
+    lead.nome = String(lead.nome || lead.nomeCompleto || '').trim();
+    lead.telefone = String(lead.telefone || lead.whatsapp || '').trim();
+    lead.email = String(lead.email || '').trim();
+    lead.origem = lead.origem || 'WhatsApp';
+    lead.interesse = String(lead.interesse || lead.peca || '').trim();
+    lead.status = ['novo','em_contato','aguardando_retorno','venda_realizada','perdido'].indexOf(lead.status) >= 0 ? lead.status : 'novo';
+    lead.proximoContato = lead.proximoContato || '';
+    lead.observacao = String(lead.observacao || lead.obs || '').trim();
+    lead.vendedorId = lead.vendedorId || '';
+    lead.vendedorNome = lead.vendedorNome || '';
+    lead.createdAt = Number(lead.createdAt || 0);
+    lead.updatedAt = Number(lead.updatedAt || 0);
   });
   dados.joias.forEach(function(j, idx) {
     if (!j.id) j.id = 'joia_' + idx;
@@ -224,6 +241,12 @@ function normalizarBanco(dados) {
     a.tipo = a.tipo || (a.isAdmin === false ? 'vendedora' : 'admin');
     a.isAdmin = a.tipo !== 'vendedora';
   });
+  dados.configs.migracoes = Object.assign({ brunaCriada: false }, dados.configs.migracoes || {});
+  if (!dados.configs.migracoes.brunaCriada) {
+    var temBruna = dados.administradores.some(function(a) { return String(a.nome || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '') === 'bruna'; });
+    if (!temBruna) dados.administradores.push({ id: 'colab_bruna', nome: 'Bruna', senha: '1234', tipo: 'vendedora', isAdmin: false, forcarTrocaSenha: true, createdAt: Date.now(), updatedAt: 0 });
+    dados.configs.migracoes.brunaCriada = true;
+  }
   var temAdministrador = dados.administradores.some(function(a) {
     return a && a.nome && a.senha && a.tipo !== 'vendedora' && a.isAdmin !== false;
   });
@@ -261,7 +284,7 @@ function limparFlagsCliente(db, revision, serverNow) {
 
   clearObj(db.loja);
   clearObj(db.configGerais);
-  ['categorias','joias','clientes','vendas','listaEspera','anotacoes','administradores','auditoria'].forEach(function(lista) {
+  ['categorias','joias','clientes','vendas','leads','listaEspera','anotacoes','administradores','auditoria'].forEach(function(lista) {
     (db[lista] || []).forEach(clearObj);
   });
 
@@ -329,7 +352,7 @@ function mesclarJoiasNoServidor(atual, recebido) {
 }
 
 function mesclarExclusoesNoServidor(atual, recebido) {
-  const tipos = ['joias','clientes','vendas','listaEspera','anotacoes','categorias','administradores'];
+  const tipos = ['joias','clientes','vendas','leads','listaEspera','anotacoes','categorias','administradores'];
   const out = {};
   tipos.forEach(function(tipo) {
     out[tipo] = {};
@@ -362,6 +385,7 @@ function mesclarBancosNoServidor(atual, recebido) {
   merged.joias = removerExcluidos(mesclarJoiasNoServidor(atual.joias, recebido.joias), merged._deleted.joias);
   merged.clientes = removerExcluidos(mesclarListaNoServidor(atual.clientes, recebido.clientes), merged._deleted.clientes);
   merged.vendas = removerExcluidos(mesclarListaNoServidor(atual.vendas, recebido.vendas), merged._deleted.vendas);
+  merged.leads = removerExcluidos(mesclarListaNoServidor(atual.leads, recebido.leads), merged._deleted.leads);
   merged.listaEspera = removerExcluidos(mesclarListaNoServidor(atual.listaEspera, recebido.listaEspera), merged._deleted.listaEspera);
   merged.anotacoes = removerExcluidos(mesclarListaNoServidor(atual.anotacoes, recebido.anotacoes), merged._deleted.anotacoes);
   merged.administradores = removerExcluidos(mesclarListaNoServidor(atual.administradores, recebido.administradores), merged._deleted.administradores);
@@ -385,7 +409,7 @@ function tombstoneTempo(valor) {
 }
 
 function mesclarExclusoes(a, b) {
-  const tipos = ['joias','clientes','vendas','listaEspera','anotacoes','categorias','administradores'];
+  const tipos = ['joias','clientes','vendas','leads','listaEspera','anotacoes','categorias','administradores'];
   const out = {};
   tipos.forEach(function(tipo) {
     out[tipo] = {};
@@ -427,6 +451,7 @@ function mesclarBancosPorData(atual, recebido) {
   merged.joias = mesclarListaPorData(atual.joias, recebido.joias, merged._deleted.joias);
   merged.clientes = mesclarListaPorData(atual.clientes, recebido.clientes, merged._deleted.clientes);
   merged.vendas = mesclarListaPorData(atual.vendas, recebido.vendas, merged._deleted.vendas);
+  merged.leads = mesclarListaPorData(atual.leads, recebido.leads, merged._deleted.leads);
   merged.listaEspera = mesclarListaPorData(atual.listaEspera, recebido.listaEspera, merged._deleted.listaEspera);
   merged.anotacoes = mesclarListaPorData(atual.anotacoes, recebido.anotacoes, merged._deleted.anotacoes);
   merged.administradores = mesclarListaPorData(atual.administradores, recebido.administradores, merged._deleted.administradores);

@@ -1,9 +1,9 @@
-const CACHE_NAME = 'joiaspro-v0.8';
+const CACHE_NAME = 'joiaspro-v0.9';
 const APP_SHELL = [
   './',
   './index.html',
-  './style.css?v=0.8',
-  './app.js?v=0.8',
+  './style.css?v=0.9',
+  './app.js?v=0.9',
   './manifest.json',
   './icons/apple-touch-icon.png',
   './icons/icon-192.png',

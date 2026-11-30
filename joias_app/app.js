@@ -1,4 +1,4 @@
-const APP_VERSION = "v0.8";
+const APP_VERSION = "v0.9";
 const STORAGE_KEY = "joiaspro_v1";
 const CLIENT_KEY = "joiaspro_client_id";
 // A consulta curta mantém os aparelhos próximos sem bloquear a tela. A fila
@@ -170,7 +170,7 @@ function exigirAdministrador() {
   return false;
 }
 function modalDeEdicaoAberto() {
-  return qsa(".modal-overlay").some(m => getComputedStyle(m).display !== "none" && ["modalJoiaForm","modalClienteForm","modalVenda","modalReserva","modalUsuarioForm","modalConfiguracoes","modalTemaVisual","modalTrocaSenha","modalListaEsperaForm","modalAnotacaoForm","modalRastreioPedido","modalPagamentoCusto"].includes(m.id));
+  return qsa(".modal-overlay").some(m => getComputedStyle(m).display !== "none" && ["modalJoiaForm","modalClienteForm","modalVenda","modalReserva","modalUsuarioForm","modalConfiguracoes","modalTemaVisual","modalTrocaSenha","modalListaEsperaForm","modalAnotacaoForm","modalRastreioPedido","modalPagamentoCusto","modalLeadForm"].includes(m.id));
 }
 function atualizarPermissoesPerfil() {
   const vendedor = ehVendedora();
@@ -213,13 +213,14 @@ function criarBancoBase() {
     joias: [],
     clientes: [],
     vendas: [],
+    leads: [],
     listaEspera: [],
     anotacoes: [],
     administradores: [],
     auditoria: [],
     configGerais: { temaId: "ouro_classico", corTema: "#9B6A2F", corSubHeader: "#fff8ef", taxaMaquinetaPadrao: 0 },
-    configs: { url: "", dadosBaixados: false, somenteLocal: false, ultimaMudancaLocal: 0, ultimaSincronizacao: 0, serverNow: 0, syncRevision: 0, senhaAdmin: "1999", clientId: getClientIdLocal() },
-    _deleted: { joias: {}, clientes: {}, vendas: {}, listaEspera: {}, anotacoes: {}, categorias: {}, administradores: {} }
+    configs: { url: "", dadosBaixados: false, somenteLocal: false, ultimaMudancaLocal: 0, ultimaSincronizacao: 0, serverNow: 0, syncRevision: 0, senhaAdmin: "1999", clientId: getClientIdLocal(), migracoes: { brunaCriada: false } },
+    _deleted: { joias: {}, clientes: {}, vendas: {}, leads: {}, listaEspera: {}, anotacoes: {}, categorias: {}, administradores: {} }
   };
 }
 
@@ -229,7 +230,7 @@ function carregarBanco() {
     const salvo = localStorage.getItem(STORAGE_KEY);
     if(salvo) return normalizarBanco(JSON.parse(salvo), base);
   } catch(e) { console.warn("Banco local inválido", e); }
-  return base;
+  return normalizarBanco(base, base);
 }
 
 function normalizarBanco(dados, base = criarBancoBase()) {
@@ -239,6 +240,7 @@ function normalizarBanco(dados, base = criarBancoBase()) {
   dados.joias = Array.isArray(dados.joias) ? dados.joias : [];
   dados.clientes = Array.isArray(dados.clientes) ? dados.clientes : [];
   dados.vendas = Array.isArray(dados.vendas) ? dados.vendas : [];
+  dados.leads = Array.isArray(dados.leads) ? dados.leads : [];
   dados.listaEspera = Array.isArray(dados.listaEspera) ? dados.listaEspera : [];
   dados.anotacoes = Array.isArray(dados.anotacoes) ? dados.anotacoes : [];
   dados.administradores = Array.isArray(dados.administradores) ? dados.administradores : [];
@@ -248,7 +250,7 @@ function normalizarBanco(dados, base = criarBancoBase()) {
   dados.configs = { ...base.configs, ...(dados.configs || {}) };
   dados.configs.clientId = dados.configs.clientId || getClientIdLocal();
   dados._deleted = { ...base._deleted, ...(dados._deleted || {}) };
-  ["joias","clientes","vendas","listaEspera","anotacoes","categorias","administradores"].forEach(k => dados._deleted[k] = dados._deleted[k] || {});
+  ["joias","clientes","vendas","leads","listaEspera","anotacoes","categorias","administradores"].forEach(k => dados._deleted[k] = dados._deleted[k] || {});
 
   dados.categorias = dados.categorias.map((c, idx) => ({ id: c.id || normalizarTextoId(c.nome), nome: c.nome || "Categoria", icon: c.icon || "◆", ordem: Number(c.ordem || idx + 1), updatedAt: Number(c.updatedAt || 0), ...c }));
   CATEGORIAS_PADRAO.forEach(cat => {
@@ -339,6 +341,22 @@ function normalizarBanco(dados, base = criarBancoBase()) {
     v.updatedAt = Number(v.updatedAt || 0);
   });
 
+  dados.leads.forEach((lead, idx) => {
+    if(!lead.id) lead.id = `lead_${idx}`;
+    lead.nome = String(lead.nome || lead.nomeCompleto || "").trim();
+    lead.telefone = String(lead.telefone || lead.whatsapp || "").trim();
+    lead.email = String(lead.email || "").trim();
+    lead.origem = lead.origem || "WhatsApp";
+    lead.interesse = String(lead.interesse || lead.peca || "").trim();
+    lead.status = ["novo","em_contato","aguardando_retorno","venda_realizada","perdido"].includes(lead.status) ? lead.status : "novo";
+    lead.proximoContato = lead.proximoContato || "";
+    lead.observacao = String(lead.observacao || lead.obs || "").trim();
+    lead.vendedorId = lead.vendedorId || "";
+    lead.vendedorNome = lead.vendedorNome || "";
+    lead.createdAt = Number(lead.createdAt || 0);
+    lead.updatedAt = Number(lead.updatedAt || 0);
+  });
+
   dados.listaEspera.forEach((item, idx) => {
     if(!item.id) item.id = `espera_${idx}`;
     item.clienteId = item.clienteId || "";
@@ -369,6 +387,15 @@ function normalizarBanco(dados, base = criarBancoBase()) {
     a.forcarTrocaSenha = !!a.forcarTrocaSenha;
     a.updatedAt = Number(a.updatedAt || 0);
   });
+  dados.configs.migracoes = { ...(base.configs.migracoes || {}), ...(dados.configs.migracoes || {}) };
+  if(!dados.configs.migracoes.brunaCriada) {
+    const temBruna = dados.administradores.some(a => normalizarTextoId(a.nome) === "bruna");
+    if(!temBruna) {
+      const agora = agoraServidor();
+      dados.administradores.push({ id: "colab_bruna", nome: "Bruna", senha: "1234", tipo: "vendedora", isAdmin: false, forcarTrocaSenha: true, createdAt: agora, updatedAt: agora, _clientDirty: true, _clientChangedAt: agora, _clientId: getClientIdLocal(), _clientUser: "Sistema" });
+    }
+    dados.configs.migracoes.brunaCriada = true;
+  }
   const temAdministrador = dados.administradores.some(a => a && a.nome && a.senha && a.tipo !== "vendedora" && a.isAdmin !== false);
   if(!temAdministrador) {
     dados.administradores.unshift({
@@ -826,7 +853,7 @@ async function selecionarFotoJoia(event) {
   if(!file) return;
   try {
     setLoading(true, "Comprimindo foto...");
-    fotoJoiaTemp = await comprimirImagem(file, 1200, .82);
+    fotoJoiaTemp = await comprimirImagem(file, 960, .72, 180000);
     atualizarPreviewFotoJoia();
   } catch(e) { alert("Não foi possível carregar a foto."); }
   finally {
@@ -840,22 +867,40 @@ function limparInputsFotoJoia() {
 }
 function removerFotoJoia() { fotoJoiaTemp = ""; limparInputsFotoJoia(); atualizarPreviewFotoJoia(); }
 
-function comprimirImagem(file, maxDim = 1200, qualidade = .82) {
+function comprimirImagem(file, maxDim = 960, qualidade = .72, limiteBytes = 180000) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = e => {
       const img = new Image();
       img.onload = () => {
-        let w = img.width, h = img.height;
-        const scale = Math.min(1, maxDim / Math.max(w, h));
-        w = Math.round(w * scale); h = Math.round(h * scale);
-        const canvas = document.createElement("canvas");
-        canvas.width = w; canvas.height = h;
-        const ctx = canvas.getContext("2d");
-        ctx.fillStyle = "#ffffff";
-        ctx.fillRect(0, 0, w, h);
-        ctx.drawImage(img, 0, 0, w, h);
-        resolve(canvas.toDataURL("image/jpeg", qualidade));
+        try {
+          let w = img.width, h = img.height;
+          if(!w || !h) throw new Error("Imagem sem dimensões");
+          const escalaInicial = Math.min(1, maxDim / Math.max(w, h));
+          w = Math.max(1, Math.round(w * escalaInicial));
+          h = Math.max(1, Math.round(h * escalaInicial));
+          let melhor = "";
+          for(let rodada = 0; rodada < 4; rodada++) {
+            const canvas = document.createElement("canvas");
+            canvas.width = w; canvas.height = h;
+            const ctx = canvas.getContext("2d", { alpha: false });
+            if(!ctx) throw new Error("Canvas indisponível");
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(0, 0, w, h);
+            ctx.drawImage(img, 0, 0, w, h);
+            for(let nivel = 0; nivel < 4; nivel++) {
+              const q = Math.max(.46, qualidade - nivel * .09);
+              const dataUrl = canvas.toDataURL("image/jpeg", q);
+              melhor = dataUrl;
+              const bytesAproximados = Math.ceil((dataUrl.length - dataUrl.indexOf(",") - 1) * 0.75);
+              if(bytesAproximados <= limiteBytes) return resolve(dataUrl);
+            }
+            w = Math.max(480, Math.round(w * .78));
+            h = Math.max(480, Math.round(h * .78));
+          }
+          if(melhor) return resolve(melhor);
+          throw new Error("Não foi possível reduzir a imagem");
+        } catch(err) { reject(err); }
       };
       img.onerror = reject;
       img.src = e.target.result;
@@ -2301,6 +2346,105 @@ function excluirAnotacao(id) {
   renderAnotacoes();
 }
 
+const STATUS_LEAD_LABELS = { novo: "Novo", em_contato: "Em contato", aguardando_retorno: "Aguardando retorno", venda_realizada: "Venda realizada", perdido: "Perdido" };
+function getStatusLeadLabel(status) { return STATUS_LEAD_LABELS[status] || "Novo"; }
+function getLeadsVisiveis() {
+  const leads = Array.isArray(db.leads) ? db.leads : [];
+  if(!ehVendedora()) return [...leads];
+  const id = String(adminLogado?.id || "");
+  const nome = String(adminLogado?.nome || "").trim().toLowerCase();
+  return leads.filter(lead => !lead.vendedorId || String(lead.vendedorId) === id || (!lead.vendedorId && nome && String(lead.vendedorNome || "").trim().toLowerCase() === nome));
+}
+function abrirLeads() {
+  if(!adminLogado) return abrirLoginAdmin(false);
+  if(qs("buscaLead")) qs("buscaLead").value = "";
+  if(qs("filtroLeadStatus")) qs("filtroLeadStatus").value = "todos";
+  renderLeads();
+  abrirModal("modalLeads");
+}
+function renderLeads() {
+  if(!qs("listaLeadsTabela")) return;
+  const busca = String(qs("buscaLead")?.value || "").trim().toLowerCase();
+  const status = qs("filtroLeadStatus")?.value || "todos";
+  let lista = getLeadsVisiveis().filter(lead => {
+    const texto = [lead.nome, lead.telefone, lead.email, lead.interesse, lead.origem, lead.observacao, lead.vendedorNome].join(" ").toLowerCase();
+    return (!busca || texto.includes(busca)) && (status === "todos" || lead.status === status);
+  });
+  lista.sort((a,b) => String(a.proximoContato || "9999").localeCompare(String(b.proximoContato || "9999")) || Number(b.updatedAt || b.createdAt || 0) - Number(a.updatedAt || a.createdAt || 0));
+  const novos = getLeadsVisiveis().filter(lead => lead.status === "novo").length;
+  const retornos = getLeadsVisiveis().filter(lead => lead.status === "aguardando_retorno").length;
+  if(qs("resumoLeads")) qs("resumoLeads").innerHTML = `<div class="lead-summary-card"><small>Total visível</small><strong>${getLeadsVisiveis().length}</strong></div><div class="lead-summary-card"><small>Novos</small><strong>${novos}</strong></div><div class="lead-summary-card"><small>Aguardando retorno</small><strong>${retornos}</strong></div>`;
+  qs("listaLeadsTabela").innerHTML = lista.length ? lista.map(lead => {
+    const telefone = String(lead.telefone || "").replace(/\D/g, "");
+    const contato = telefone ? `<a class="lead-contact" href="https://wa.me/55${telefone}" target="_blank" rel="noopener">${escapeHTML(lead.telefone)}</a>` : "-";
+    const data = lead.createdAt ? escapeHTML(formatDateTime(lead.createdAt).split(",")[0]) : "-";
+    const proximo = lead.proximoContato ? escapeHTML(formatDataBR(lead.proximoContato)) : "-";
+    return `<tr><td>${data}</td><td><strong>${escapeHTML(lead.nome || "Sem nome")}</strong><small>${contato}${lead.email ? ` · ${escapeHTML(lead.email)}` : ""}<br>${escapeHTML(lead.origem || "")}</small></td><td>${escapeHTML(lead.interesse || "-")}<br><small>${escapeHTML(lead.observacao || "")}</small></td><td><span class="lead-status lead-status-${escapeHTML(lead.status)}">${escapeHTML(getStatusLeadLabel(lead.status))}</span></td><td>${proximo}</td><td>${escapeHTML(lead.vendedorNome || "Sem responsável")}</td><td><div class="client-actions"><button class="btn-outline small" onclick="abrirFormularioLead('${escapeHTML(lead.id)}')">Editar</button><button class="btn-outline small" onclick="excluirLead('${escapeHTML(lead.id)}')">Excluir</button></div></td></tr>`;
+  }).join("") : `<tr><td colspan="7"><div class="empty-state compact-empty"><div>📇</div><strong>Nenhum lead encontrado</strong><p>Registre cada contato para não perder oportunidades.</p></div></td></tr>`;
+}
+function preencherSelectResponsaveisLead(valor = "") {
+  const select = qs("leadVendedora"); if(!select) return;
+  const vendedores = getVendedoresParaFiltro();
+  select.innerHTML = '<option value="">Sem responsável</option>' + vendedores.map(p => `<option value="${escapeHTML(p.id)}">${escapeHTML(p.nome)}</option>`).join("");
+  select.value = valor || "";
+  const grupo = qs("campoLeadVendedora");
+  if(grupo) grupo.style.display = ehAdministrador() ? "" : "none";
+}
+function abrirFormularioLead(id = "") {
+  if(!adminLogado) return abrirLoginAdmin(false);
+  const lead = id ? (db.leads || []).find(item => item.id === id) : null;
+  qs("leadId").value = lead?.id || "";
+  qs("tituloLeadForm").innerText = lead ? "Editar lead" : "Novo lead";
+  qs("leadNome").value = lead?.nome || "";
+  qs("leadTelefone").value = lead?.telefone || "";
+  qs("leadEmail").value = lead?.email || "";
+  qs("leadOrigem").value = lead?.origem || "WhatsApp";
+  qs("leadInteresse").value = lead?.interesse || "";
+  qs("leadStatus").value = lead?.status || "novo";
+  qs("leadProximoContato").value = lead?.proximoContato || "";
+  qs("leadObservacao").value = lead?.observacao || "";
+  preencherSelectResponsaveisLead(lead?.vendedorId || (ehVendedora() ? adminLogado.id : ""));
+  abrirModal("modalLeadForm");
+}
+function salvarLead() {
+  if(!adminLogado) return abrirLoginAdmin(false);
+  const nome = qs("leadNome").value.trim();
+  const telefone = qs("leadTelefone").value.trim();
+  if(!nome || !telefone) return alert("Informe o nome e o WhatsApp/telefone do lead.");
+  const id = qs("leadId").value;
+  let lead = id ? (db.leads || []).find(item => item.id === id) : null;
+  if(!lead) { lead = { id: gerarIdLocal("lead"), createdAt: agoraServidor() }; db.leads.push(lead); }
+  let vendedorId = qs("leadVendedora")?.value || "";
+  if(ehVendedora()) vendedorId = adminLogado.id;
+  const vendedor = getPerfisAdminDisponiveis().find(item => item.id === vendedorId);
+  Object.assign(lead, { nome, telefone, email: qs("leadEmail").value.trim(), origem: qs("leadOrigem").value || "WhatsApp", interesse: qs("leadInteresse").value.trim(), status: qs("leadStatus").value || "novo", proximoContato: qs("leadProximoContato").value || "", observacao: qs("leadObservacao").value.trim(), vendedorId: vendedor?.id || vendedorId || "", vendedorNome: vendedor?.nome || (ehVendedora() ? adminLogado.nome : "") });
+  tocarRegistro(lead);
+  registrarAuditoria(id ? "Lead atualizado" : "Lead cadastrado", `${nome} · ${lead.status}`);
+  salvarBanco();
+  if(db.configs.url) { clearTimeout(syncTimer); void sincronizarFundo(true, true); }
+  fecharModal("modalLeadForm");
+  renderLeads();
+}
+function excluirLead(id) {
+  const lead = (db.leads || []).find(item => item.id === id); if(!lead) return;
+  if(ehVendedora() && lead.vendedorId && lead.vendedorId !== adminLogado.id) return alert("Este lead está atribuído a outra vendedora.");
+  if(!confirm(`Excluir o lead ${lead.nome || "sem nome"}?`)) return;
+  registrarExclusao("leads", id);
+  db.leads = db.leads.filter(item => item.id !== id);
+  registrarAuditoria("Lead excluído", lead.nome || "Lead");
+  salvarBanco();
+  if(db.configs.url) { clearTimeout(syncTimer); void sincronizarFundo(true, true); }
+  renderLeads();
+}
+function exportarLeadsCSV() {
+  if(!adminLogado) return abrirLoginAdmin(false);
+  const rows = [["data_cadastro","nome","telefone","email","origem","interesse","status","proximo_contato","responsavel","observacao"]];
+  getLeadsVisiveis().sort((a,b) => Number(a.createdAt || 0) - Number(b.createdAt || 0)).forEach(lead => rows.push([lead.createdAt ? formatDateTime(lead.createdAt) : "", lead.nome, lead.telefone, lead.email, lead.origem, lead.interesse, getStatusLeadLabel(lead.status), lead.proximoContato, lead.vendedorNome, lead.observacao]));
+  const csv = rows.map(row => row.map(campo => `"${String(campo ?? "").replace(/"/g, '""')}"`).join(";")).join("\n");
+  const blob = new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `joiaspro_leads_${getHojeSTR()}.csv`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
 function getTemaSelecionado() {
   const id = qs("temaSelecionado")?.value || db.configGerais?.temaId || "ouro_classico";
   return TEMAS_PREDEFINIDOS.find(t => t.id === id) || TEMAS_PREDEFINIDOS[0];
@@ -2542,6 +2686,7 @@ function temMudancaLocalPendente() {
   if((db.joias || []).some(x => x._clientDirty)) return true;
   if((db.clientes || []).some(x => x._clientDirty)) return true;
   if((db.vendas || []).some(x => x._clientDirty)) return true;
+  if((db.leads || []).some(x => x._clientDirty)) return true;
   if((db.listaEspera || []).some(x => x._clientDirty)) return true;
   if((db.anotacoes || []).some(x => x._clientDirty)) return true;
   if((db.categorias || []).some(x => x._clientDirty)) return true;
@@ -2560,7 +2705,7 @@ function objetoMaisNovo(a,b) {
   const tb = Number(b._serverUpdatedAt || b.updatedAt || b._clientChangedAt || 0);
   return tb >= ta ? b : a;
 }
-function mesclarExclusoes(a,b) { const tipos = ["joias","clientes","vendas","listaEspera","anotacoes","categorias","administradores"]; const out = {}; tipos.forEach(tipo => { out[tipo] = {}; const aa = (a && a[tipo]) || {}, bb = (b && b[tipo]) || {}; Object.keys(aa).forEach(id => out[tipo][id] = aa[id]); Object.keys(bb).forEach(id => { const old = out[tipo][id]; if(old?._clientDirty && !bb[id]?._clientDirty) return; if(bb[id]?._clientDirty || tombstoneTempo(bb[id]) >= tombstoneTempo(old)) out[tipo][id] = bb[id]; }); }); return out; }
+function mesclarExclusoes(a,b) { const tipos = ["joias","clientes","vendas","leads","listaEspera","anotacoes","categorias","administradores"]; const out = {}; tipos.forEach(tipo => { out[tipo] = {}; const aa = (a && a[tipo]) || {}, bb = (b && b[tipo]) || {}; Object.keys(aa).forEach(id => out[tipo][id] = aa[id]); Object.keys(bb).forEach(id => { const old = out[tipo][id]; if(old?._clientDirty && !bb[id]?._clientDirty) return; if(bb[id]?._clientDirty || tombstoneTempo(bb[id]) >= tombstoneTempo(old)) out[tipo][id] = bb[id]; }); }); return out; }
 function mesclarListaPorData(atual = [], nova = [], excluidos = {}) {
   const map = {};
   atual.concat(nova).forEach(item => {
@@ -2583,6 +2728,7 @@ function mesclarBancosPorData(local, nuvem) {
   merged.joias = mesclarListaPorData(local.joias, nuvem.joias, merged._deleted.joias);
   merged.clientes = mesclarListaPorData(local.clientes, nuvem.clientes, merged._deleted.clientes);
   merged.vendas = mesclarListaPorData(local.vendas, nuvem.vendas, merged._deleted.vendas);
+  merged.leads = mesclarListaPorData(local.leads, nuvem.leads, merged._deleted.leads);
   merged.listaEspera = mesclarListaPorData(local.listaEspera, nuvem.listaEspera, merged._deleted.listaEspera);
   merged.anotacoes = mesclarListaPorData(local.anotacoes, nuvem.anotacoes, merged._deleted.anotacoes);
   merged.administradores = mesclarListaPorData(local.administradores, nuvem.administradores, merged._deleted.administradores);

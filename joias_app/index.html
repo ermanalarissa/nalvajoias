@@ -13,7 +13,7 @@
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="style.css?v=0.8">
+  <link rel="stylesheet" href="style.css?v=0.9">
   <title>JoiasPro</title>
 </head>
 <body>
@@ -21,7 +21,7 @@
     <div class="splash-logo" id="splashLogoFallback" style="display:none">◆</div>
     <img id="splashLogoObj" src="assets/nalva-logo.png" alt="Logo" style="display:block; max-height:160px; max-width:210px; object-fit:contain; border-radius:50%;">
     <div class="splash-name" id="splashNome">JoiasPro</div>
-    <div class="splash-version" id="splashVersao">v0.8</div>
+    <div class="splash-version" id="splashVersao">v0.9</div>
     <button class="splash-refresh" onclick="forcarAtualizacao()">🔄 Forçar atualização</button>
   </div>
 
@@ -118,6 +118,7 @@
       <button class="menu-btn" onclick="abrirClientes(); fecharModal('modalPainelUnificado')">👥 Clientes</button>
       <button class="menu-btn" onclick="abrirPedidosClientes(); fecharModal('modalPainelUnificado')">🧾 Pedidos dos clientes</button>
       <button class="menu-btn" onclick="abrirAcompanhamento(); fecharModal('modalPainelUnificado')">📌 Acompanhamento e agenda</button>
+      <button class="menu-btn" id="btnMenuLeads" onclick="abrirLeads(); fecharModal('modalPainelUnificado')">📇 Controle de leads</button>
       <button class="menu-btn somente-admin" id="btnDadosLoja" onclick="abrirDadosLoja(); fecharModal('modalPainelUnificado')">🏬 Dados da loja</button>
       <button class="menu-btn somente-admin" id="btnTemaVisual" onclick="abrirTemaVisual(); fecharModal('modalPainelUnificado')">🎨 Tema visual</button>
       <button class="menu-btn somente-admin" id="btnAuditoria" onclick="abrirAuditoria(); fecharModal('modalPainelUnificado')">📋 Auditoria</button>
@@ -401,6 +402,33 @@
     </div>
   </div>
 
+  <div class="modal-overlay" id="modalLeads" style="z-index:2050">
+    <div class="modal large-modal report-modal">
+      <div class="modal-title"><span>📇 Controle de leads</span><button class="icon-btn" onclick="fecharModal('modalLeads')">✖</button></div>
+      <div class="toolbar client-toolbar lead-toolbar">
+        <input type="search" id="buscaLead" placeholder="Buscar nome, telefone ou interesse..." oninput="renderLeads()">
+        <select id="filtroLeadStatus" onchange="renderLeads()"><option value="todos">Todos os status</option><option value="novo">Novo</option><option value="em_contato">Em contato</option><option value="aguardando_retorno">Aguardando retorno</option><option value="venda_realizada">Venda realizada</option><option value="perdido">Perdido</option></select>
+        <button class="btn-outline compact" onclick="exportarLeadsCSV()">📊 Exportar planilha</button>
+        <button class="btn-action compact" onclick="abrirFormularioLead()">＋ Novo lead</button>
+      </div>
+      <div id="resumoLeads" class="lead-summary"></div>
+      <div class="table-wrap lead-table-wrap"><table class="lead-table"><thead><tr><th>Data</th><th>Lead / contato</th><th>Interesse</th><th>Status</th><th>Próximo contato</th><th>Responsável</th><th></th></tr></thead><tbody id="listaLeadsTabela"></tbody></table></div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="modalLeadForm" style="z-index:2250">
+    <div class="modal">
+      <div class="modal-title"><span id="tituloLeadForm">Novo lead</span><button class="icon-btn" onclick="fecharModal('modalLeadForm')">✖</button></div>
+      <input type="hidden" id="leadId">
+      <div class="grid-2"><div class="form-group"><label>Nome *</label><input type="text" id="leadNome" autocomplete="name"></div><div class="form-group"><label>WhatsApp / telefone *</label><input type="tel" id="leadTelefone" inputmode="tel" oninput="maskTelefone(this)"></div></div>
+      <div class="grid-2"><div class="form-group"><label>E-mail</label><input type="email" id="leadEmail" autocomplete="email"></div><div class="form-group"><label>Origem do contato</label><select id="leadOrigem"><option>WhatsApp</option><option>Instagram</option><option>Indicação</option><option>Site</option><option>Outro</option></select></div></div>
+      <div class="grid-2"><div class="form-group"><label>Interesse / peça</label><input type="text" id="leadInteresse" placeholder="Ex.: anel tamanho 18"></div><div class="form-group"><label>Status</label><select id="leadStatus"><option value="novo">Novo</option><option value="em_contato">Em contato</option><option value="aguardando_retorno">Aguardando retorno</option><option value="venda_realizada">Venda realizada</option><option value="perdido">Perdido</option></select></div></div>
+      <div class="grid-2"><div class="form-group"><label>Próximo contato</label><input type="date" id="leadProximoContato"></div><div class="form-group" id="campoLeadVendedora"><label>Responsável</label><select id="leadVendedora"></select></div></div>
+      <div class="form-group"><label>Observações</label><textarea id="leadObservacao" rows="4" placeholder="Preferências, orçamento, retorno combinado..."></textarea></div>
+      <div class="modal-actions"><button class="btn-cancel" onclick="fecharModal('modalLeadForm')">Cancelar</button><button class="btn-action" onclick="salvarLead()">Salvar lead</button></div>
+    </div>
+  </div>
+
   <div class="modal-overlay" id="modalListaEsperaForm" style="z-index:2250">
     <div class="modal">
       <div class="modal-title"><span id="tituloListaEsperaForm">Lista de espera</span><button class="icon-btn" onclick="fecharModal('modalListaEsperaForm')">✖</button></div>
@@ -505,6 +533,7 @@
       </div>
       <div class="section-title">Usuários</div>
       <p class="hint">Cadastre a vendedora (por exemplo, Caline), escolha “Vendedora” e defina a senha dela. O acesso de vendedora mostra somente as próprias vendas do mês.</p>
+      <p class="hint">A colaboradora Bruna foi adicionada como vendedora. Senha temporária inicial: <strong>1234</strong>; ela deverá trocar no primeiro acesso.</p>
       <div id="listaUsuarios"></div>
       <button class="btn-outline full" onclick="abrirFormularioUsuario()">＋ Cadastrar outra vendedora / usuário</button>
       <div class="section-title">Backup e manutenção</div>
@@ -542,6 +571,6 @@
     <div class="photo-lightbox" onclick="fecharModal('modalFoto')"><img id="fotoGrande" alt="Foto da joia"></div>
   </div>
 
-  <script src="app.js?v=0.8" defer></script>
+  <script src="app.js?v=0.9" defer></script>
 </body>
 </html>
