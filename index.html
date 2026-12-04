@@ -13,7 +13,7 @@
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="style.css?v=0.14">
+  <link rel="stylesheet" href="style.css?v=0.15">
   <title>JoiasPro</title>
 </head>
 <body>
@@ -21,7 +21,7 @@
     <div class="splash-logo" id="splashLogoFallback" style="display:none">◆</div>
     <img id="splashLogoObj" src="assets/nalva-logo.png" alt="Logo" style="display:block; max-height:160px; max-width:210px; object-fit:contain; border-radius:50%;">
     <div class="splash-name" id="splashNome">JoiasPro</div>
-    <div class="splash-version" id="splashVersao">v0.14</div>
+    <div class="splash-version" id="splashVersao">v0.15</div>
     <button class="splash-refresh" onclick="forcarAtualizacao()">🔄 Forçar atualização</button>
   </div>
 
@@ -537,6 +537,9 @@
       <p class="hint">A colaboradora Bruna foi adicionada como vendedora. Senha temporária inicial: <strong>1234</strong>; ela deverá trocar no primeiro acesso.</p>
       <div id="listaUsuarios"></div>
       <button class="btn-outline full" onclick="abrirFormularioUsuario()">＋ Cadastrar outra vendedora / usuário</button>
+      <div class="section-title">Importar estoque protegido</div>
+      <p class="hint">A planilha <strong>Estoque_joias.xlsx</strong> foi anexada ao app. A importação adiciona as peças uma única vez, preserva o que já existe e registra cada linha para evitar duplicidade.</p>
+      <button class="btn-action full" onclick="importarEstoquePlanilhaAnexada()">Importar estoque da planilha anexada</button>
       <div class="section-title">Backup e manutenção</div>
       <button class="btn-action full" onclick="exportarDadosBackup()">Exportar backup JSON</button>
       <label class="file-btn full centered mt12">Importar backup JSON<input type="file" accept="application/json,.json" onchange="importarDadosBackup(event)"></label>
@@ -572,6 +575,6 @@
     <div class="photo-lightbox" onclick="fecharModal('modalFoto')"><img id="fotoGrande" alt="Foto da joia"></div>
   </div>
 
-  <script src="app.js?v=0.14" defer></script>
+  <script src="app.js?v=0.15" defer></script>
 </body>
 </html>

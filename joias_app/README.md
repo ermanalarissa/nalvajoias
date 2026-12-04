@@ -3,7 +3,7 @@
 PWA para controle de estoque, vendas, clientes, fotos e sincronização de joias.
 
 ## Versão
-v0.14
+v0.15
 
 ## Senha inicial
 - Usuário: **Administrador**
@@ -19,7 +19,7 @@ v0.14
 - Envio de joia pelo WhatsApp com texto de especificação e geração de imagem/cartão da peça.
 - Painel de resultados com seleção de mês, vendas do mês, valor em estoque, custo, margem, ticket médio, giro, gráficos, top clientes, itens mais vendidos e resumo por categoria.
 - Temas visuais pré-definidos para loja de joias.
-- Backup local em JSON, exportação CSV e sincronização por Google Apps Script.
+- Backup local em JSON, importação aditiva da planilha de estoque anexada, exportação CSV e sincronização por Google Apps Script.
 - Fotos comprimidas com fundo branco para evitar PNG transparente com fundo preto.
 
 ## Como usar no GitHub Pages
@@ -33,7 +33,7 @@ v0.14
 3. Publique como Web App.
 4. Copie a URL `/exec` e cole no app em **Configurações > Avançado > URL do back-end**.
 
-Para a v0.14, a Bruna pode escolher, no registro de venda, se a responsável foi ela ou a Caline. A Caline continua limitada às próprias vendas. O app também repara automaticamente o acesso da Bruna em bancos antigos que não persistiram o perfil. A senha temporária é `1234` e a troca é obrigatória no primeiro acesso. Um aparelho novo baixa o estoque completo antes de enviar qualquer alteração local, e o botão “Puxar nuvem” sempre faz a mesclagem completa. A atualização forçada funciona no navegador e no modo PWA do Android mesmo quando o Service Worker ou a Cache API estiverem indisponíveis. O catálogo é mesclado para todos os perfis no login e também quando há alterações mesmo que a revisão da nuvem não tenha mudado. O Apps Script identifica o back-end como v0.13 e preserva os campos existentes ao receber um registro parcial. Depois de atualizar este arquivo, é necessário criar uma nova versão da implantação do Web App no Google Apps Script. A sincronização usa `LockService`, merge por registro, horário do servidor Google e deltas de estoque para permitir alterações simultâneas em aparelhos diferentes sem substituir dados recentes. O custo usa gramas × índice × fator do dia, com imposto opcional e taxa de maquineta registrada por peça. A versão também inclui o controle sincronizado de leads.
+Para a v0.15, o administrador pode importar a planilha `Estoque_joias.xlsx` anexada ao app em **Configurações > Avançado**. A importação é aditiva, idempotente e não sobrescreve peças existentes; as linhas da aba Fotos que continham apenas nomes de arquivos não substituem imagens. A Bruna pode escolher, no registro de venda, se a responsável foi ela ou a Caline. A Caline continua limitada às próprias vendas. O app também repara automaticamente o acesso da Bruna em bancos antigos que não persistiram o perfil. A senha temporária é `1234` e a troca é obrigatória no primeiro acesso. Um aparelho novo baixa o estoque completo antes de enviar qualquer alteração local, e o botão “Puxar nuvem” sempre faz a mesclagem completa. A atualização forçada funciona no navegador e no modo PWA do Android mesmo quando o Service Worker ou a Cache API estiverem indisponíveis. O catálogo é mesclado para todos os perfis no login e também quando há alterações mesmo que a revisão da nuvem não tenha mudado. O Apps Script desta versão identifica o back-end como v0.14, preserva os campos existentes ao receber um registro parcial e mantém as linhas importadas da planilha. Depois de atualizar este arquivo, é necessário criar uma nova versão da implantação do Web App no Google Apps Script. A sincronização usa `LockService`, merge por registro, horário do servidor Google e deltas de estoque para permitir alterações simultâneas em aparelhos diferentes sem substituir dados recentes. O custo usa gramas × índice × fator do dia, com imposto opcional e taxa de maquineta registrada por peça. A versão também inclui o controle sincronizado de leads.
 
 ## Observação sobre WhatsApp
 O envio direto de texto usa `wa.me`. Para imagem, o WhatsApp não permite que uma PWA anexe mídia automaticamente em uma conversa específica por número. O app gera o card, copia o texto e abre a conversa do número informado para anexar o card manualmente.

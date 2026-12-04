@@ -1,9 +1,9 @@
-const CACHE_NAME = 'joiaspro-v0.14';
+const CACHE_NAME = 'joiaspro-v0.15';
 const APP_SHELL = [
   './',
   './index.html',
-  './style.css?v=0.14',
-  './app.js?v=0.14',
+  './style.css?v=0.15',
+  './app.js?v=0.15',
   './manifest.json',
   './icons/apple-touch-icon.png',
   './icons/icon-192.png',
@@ -14,7 +14,8 @@ const APP_SHELL = [
   './assets/capa/aneis-coracao.jpeg',
   './assets/capa/brincos-argolas.jpeg',
   './assets/nalva-logo.png',
-  './assets/nalva-logo-pdf.jpg'
+  './assets/nalva-logo-pdf.jpg',
+  './assets/estoque-planilha.json?v=0.15'
 ];
 
 self.addEventListener('install', (event) => {

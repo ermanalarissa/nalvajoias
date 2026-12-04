@@ -1,4 +1,4 @@
-const APP_VERSION = "v0.14";
+const APP_VERSION = "v0.15";
 const STORAGE_KEY = "joiaspro_v1";
 const CLIENT_KEY = "joiaspro_client_id";
 // A consulta curta mantém os aparelhos próximos sem bloquear a tela. A fila
@@ -226,7 +226,7 @@ function criarBancoBase() {
     administradores: [],
     auditoria: [],
     configGerais: { temaId: "ouro_classico", corTema: "#9B6A2F", corSubHeader: "#fff8ef", taxaMaquinetaPadrao: 0 },
-    configs: { url: "", dadosBaixados: false, somenteLocal: false, ultimaMudancaLocal: 0, ultimaSincronizacao: 0, serverNow: 0, syncRevision: 0, senhaAdmin: "1999", clientId: getClientIdLocal(), migracoes: { brunaCriada: false, brunaAcessoV2: false } },
+    configs: { url: "", dadosBaixados: false, somenteLocal: false, ultimaMudancaLocal: 0, ultimaSincronizacao: 0, serverNow: 0, syncRevision: 0, senhaAdmin: "1999", clientId: getClientIdLocal(), migracoes: { brunaCriada: false, brunaAcessoV2: false, estoquePlanilhaImportada: false, estoquePlanilhaImportadaEm: 0 } },
     _deleted: { joias: {}, clientes: {}, vendas: {}, leads: {}, listaEspera: {}, anotacoes: {}, categorias: {}, administradores: {} }
   };
 }
@@ -298,6 +298,9 @@ function normalizarBanco(dados, base = criarBancoBase()) {
     j.quantidadeInicial = Math.max(Number(j.quantidadeInicial || 0), j.quantidadeEstoque, j.status === "vendido" ? 1 : 0);
     j.dataEntrada = j.dataEntrada || j.dataCadastro || getHojeSTR();
     j.foto = j.foto || "";
+    j.importKey = String(j.importKey || "");
+    j.situacaoEstoque = j.situacaoEstoque || "em_maos";
+    j.bloquearVenda = !!j.bloquearVenda;
     j.updatedAt = Number(j.updatedAt || 0);
   });
 
@@ -785,7 +788,7 @@ function renderLista() {
             <div class="product-title">${escapeHTML(titulo)}</div>
             <span class="status-badge status-${escapeHTML(j.status)}">${escapeHTML(j.status)}</span>
           </div>
-          <div class="product-meta">Ref. ${escapeHTML(j.referencia || "-")} · ${escapeHTML(cat.nome)}<br>${formatDecimal(j.pesoOuro,3)} g de ouro · estoque ${Math.max(0, Number(j.quantidadeEstoque || 0))}${cliente ? ` · ${escapeHTML(cliente.nomeCompleto)}` : ""}</div>
+          <div class="product-meta">Ref. ${escapeHTML(j.referencia || "-")} · ${escapeHTML(cat.nome)}<br>${formatDecimal(j.pesoOuro,3)} g de ouro · estoque ${Math.max(0, Number(j.quantidadeEstoque || 0))}${j.bloquearVenda ? " · aguardando chegada" : ""}${cliente ? ` · ${escapeHTML(cliente.nomeCompleto)}` : ""}</div>
           <div class="product-price"><strong>${formatMoeda(j.precoVenda)}</strong><small>${formatDecimal(j.pesoOuro,3)} g</small></div>
         </div>
       </article>`;
@@ -1022,6 +1025,7 @@ function abrirDetalheJoia(id) {
         <div class="detail-ref">Ref. ${escapeHTML(j.referencia)} · ${escapeHTML(cat.nome)}</div>
         <p><span class="status-badge status-${escapeHTML(j.status)}">${escapeHTML(j.status)}</span></p>
         <p>${escapeHTML(j.obs || "")}</p>
+        ${j.bloquearVenda ? `<p class="hint">Esta peça veio da planilha como <strong>mercadoria a chegar</strong> e está bloqueada para venda até a entrada física no estoque.</p>` : ""}
         ${cli ? `<div class="sale-card"><strong>Cliente vinculado</strong><small>${escapeHTML(cli.nomeCompleto)} · ${escapeHTML(cli.telefone || "sem telefone")}</small><small>${escapeHTML([cli.cidade, cli.uf].filter(Boolean).join(" - "))}</small></div>` : ""}
       </div>
     </div>
@@ -1039,7 +1043,7 @@ function abrirDetalheJoia(id) {
       <button class="btn-outline" onclick="fecharModal('modalJoiaDetalhe'); abrirFormularioJoia('${escapeHTML(j.id)}')">Editar</button>
       <button class="btn-outline" onclick="duplicarJoia('${escapeHTML(j.id)}')">Duplicar</button>
       <button class="btn-outline" onclick="abrirCompartilharJoia('${escapeHTML(j.id)}')">Enviar WhatsApp</button>
-      ${Math.max(0, Number(j.quantidadeEstoque || 0)) > 0 ? `<button class="btn-action" onclick="abrirVenda('${escapeHTML(j.id)}')">Registrar venda</button>` : `<button class="btn-action" onclick="voltarJoiaEstoque('${escapeHTML(j.id)}')">Voltar ao estoque</button>`}
+      ${j.bloquearVenda ? `<span class="hint">Aguardando chegada para liberar venda</span>` : (Math.max(0, Number(j.quantidadeEstoque || 0)) > 0 ? `<button class="btn-action" onclick="abrirVenda('${escapeHTML(j.id)}')">Registrar venda</button>` : `<button class="btn-action" onclick="voltarJoiaEstoque('${escapeHTML(j.id)}')">Voltar ao estoque</button>`)}
       ${j.status !== "reservado" && j.status !== "vendido" ? `<button class="btn-outline" onclick="abrirReserva('${escapeHTML(j.id)}')">Reservar</button>` : `<button class="btn-outline" onclick="liberarReserva('${escapeHTML(j.id)}')">Liberar reserva</button>`}
       <button class="btn-danger full-row" onclick="excluirJoia('${escapeHTML(j.id)}')">Excluir joia</button>
     </div>
@@ -1498,6 +1502,7 @@ function excluirCliente(id) {
 
 function abrirVenda(joiaId) {
   const j = getJoia(joiaId); if(!j) return;
+  if(j.bloquearVenda) return alert("Esta peça está marcada como mercadoria a chegar. Confirme a entrada física no estoque antes de registrar a venda.");
   qs("vendaJoiaId").value = joiaId;
   qs("vendaJoiaResumo").innerHTML = `${escapeHTML(j.referencia)} · ${escapeHTML(j.descricao || getCategoria(j.categoria).nome)}<br><small>${formatMoeda(j.precoVenda)}</small>`;
   preencherSelectClientes("vendaCliente", j.clienteId || "", false);
@@ -2656,6 +2661,86 @@ function importarDadosBackup(event) {
   };
   reader.readAsText(file);
   event.target.value = "";
+}
+
+async function importarEstoquePlanilhaAnexada() {
+  if(!exigirAdministrador()) return;
+  const migracoes = db.configs.migracoes = { ...(db.configs.migracoes || {}) };
+  if(migracoes.estoquePlanilhaImportada) {
+    const quando = migracoes.estoquePlanilhaImportadaEm ? formatDateTime(migracoes.estoquePlanilhaImportadaEm) : "anteriormente";
+    return alert(`A planilha já foi importada ${quando}. A importação é protegida contra duplicidade e não altera as peças existentes.`);
+  }
+  setLoading(true, "Lendo o estoque da planilha...");
+  try {
+    const resposta = await fetch(`assets/estoque-planilha.json?v=${encodeURIComponent(APP_VERSION)}`, { cache: "no-store" });
+    if(!resposta.ok) throw new Error(`HTTP ${resposta.status}`);
+    const pacote = await resposta.json();
+    const linhas = Array.isArray(pacote.rows) ? pacote.rows : [];
+    if(!linhas.length) throw new Error("A planilha não contém linhas de estoque");
+    const existentes = new Set((db.joias || []).map(j => String(j.importKey || "")).filter(Boolean));
+    const novas = linhas.filter(linha => linha && linha.importKey && !existentes.has(String(linha.importKey)));
+    const ignoradas = linhas.length - novas.length;
+    if(!novas.length) {
+      migracoes.estoquePlanilhaImportada = true;
+      migracoes.estoquePlanilhaImportadaEm = migracoes.estoquePlanilhaImportadaEm || agoraServidor();
+      salvarBanco({ sincronizar: false });
+      return alert("Nenhuma peça nova foi encontrada. O estoque já contém as linhas desta planilha.");
+    }
+    const resumo = `Serão adicionadas ${novas.length} peças da planilha (${ignoradas} já existentes).\n\nA importação é aditiva: não apaga nem sobrescreve cadastros, vendas, clientes ou fotos.\n\nAs linhas da aba Fotos continham apenas nomes de arquivos, sem as imagens, por isso nenhuma foto será substituída.\n\nDeseja continuar?`;
+    if(!confirm(resumo)) return;
+    const dataImportacao = getHojeSTR();
+    novas.forEach(linha => {
+      const quantidade = Math.max(0, Math.floor(Number(linha.quantidadeEstoque || 0)));
+      const joia = {
+        id: gerarIdLocal("joia"),
+        dataCadastro: dataImportacao,
+        referencia: String(linha.referencia || gerarIdLocal("planilha")),
+        categoria: String(linha.categoria || "correntaria"),
+        descricao: String(linha.descricao || "Peça importada"),
+        pesoOuro: parseNumeroFlexivel(linha.pesoOuro),
+        gramasCusto: parseNumeroFlexivel(linha.gramasCusto ?? linha.pesoOuro),
+        indiceCusto: parseNumeroFlexivel(linha.indiceCusto),
+        fatorDia: parseNumeroFlexivel(linha.fatorDia),
+        incidenciaImposto: 0,
+        aplicaImposto: false,
+        taxaMaquineta: Math.max(0, parseNumeroFlexivel(db.configGerais?.taxaMaquinetaPadrao)),
+        precoVenda: Math.max(0, parseNumeroFlexivel(linha.precoVenda)),
+        precoCompra: 0,
+        statusPagamento: "aberto",
+        dataPagamento: "",
+        custoFixo: 0,
+        custoFixoData: "",
+        quantidadeEstoque: quantidade || 1,
+        quantidadeInicial: quantidade || 1,
+        dataEntrada: dataImportacao,
+        status: ["reservado", "vendido"].includes(linha.status) ? linha.status : "disponível",
+        situacaoEstoque: linha.situacaoOriginal === "A chegar" ? "a_chegar" : "em_maos",
+        bloquearVenda: !!linha.bloquearVenda,
+        obs: [linha.observacao, linha.situacaoOriginal && linha.situacaoOriginal !== "Em mãos" ? `Situação original: ${linha.situacaoOriginal}.` : ""].filter(Boolean).join(" "),
+        foto: "",
+        importKey: String(linha.importKey),
+        fonteImportacao: pacote.sourceFile || "Estoque_joias.xlsx"
+      };
+      const custo = calcularCustoJoia(joia);
+      joia.custoBase = custo.custoBase;
+      joia.custoCalculado = custo.total;
+      joia.precoCompra = custo.total;
+      tocarRegistro(joia);
+      db.joias.push(joia);
+    });
+    migracoes.estoquePlanilhaImportada = true;
+    migracoes.estoquePlanilhaImportadaEm = agoraServidor();
+    registrarAuditoria("Estoque da planilha importado", `${novas.length} peças de ${pacote.sourceFile || "Estoque_joias.xlsx"}`);
+    salvarBanco();
+    renderTudo();
+    const enviadoAgora = db.configs.url ? await sincronizarFundo(true, true) : false;
+    alert(`Importação concluída: ${novas.length} peças foram adicionadas ao estoque.\n\n${enviadoAgora ? "As novas linhas também foram confirmadas na nuvem." : "O app salvou as novas linhas neste aparelho e continuará tentando enviá-las para a nuvem."}`);
+  } catch(err) {
+    console.error("Falha ao importar planilha", err);
+    alert("Não foi possível carregar a planilha anexada. Atualize o app e tente novamente.");
+  } finally {
+    setLoading(false);
+  }
 }
 
 function exportarCSV(tipo) {
